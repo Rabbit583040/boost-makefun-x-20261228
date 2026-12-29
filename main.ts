@@ -44,6 +44,7 @@ if (posts.length < 1 || posts.length > 4) {
 
 const pattern = /^https:\/\/x\.com\/([A-Za-z0-9_]{1,15})\/status\/([0-9]+)$/;
 const seen = new Set<string>();
+const seenIds = new Set<string>();
 let account: string | null = null;
 const validated: string[] = [];
 
@@ -74,7 +75,11 @@ for (const post of posts) {
   if (seen.has(post)) {
     fail(`Duplicate post URL: ${post}`);
   }
+  if (seenIds.has(match[2])) {
+    fail(`Duplicate post status id: ${match[2]}`);
+  }
   seen.add(post);
+  seenIds.add(match[2]);
   validated.push(post);
 }
 
