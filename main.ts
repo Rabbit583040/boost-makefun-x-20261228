@@ -58,6 +58,9 @@ for (const post of posts) {
   if (!match) {
     fail(`Not a canonical X status URL: ${post}`);
   }
+  if (match[2].startsWith("0")) {
+    fail(`Post status id must not have a leading zero: ${post}`);
+  }
   const canonical = `https://x.com/${match[1]}/status/${match[2]}`;
   if (canonical !== post) {
     fail(`Post URL is not canonical: ${post}`);
