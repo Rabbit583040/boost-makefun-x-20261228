@@ -1,78 +1,73 @@
-// Boost X daily 20261228-2000 entry: validates POSTS.json for make.fun submission.
+// Boost X daily 20261228-2000 entry: validate POSTS.json for make.fun.
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-const botDir = process.env.MAKEFUN_BOT_DIR || "/bot";
-const outputDir = process.env.MAKEFUN_OUTPUT_DIR || "/output";
-const inputPath = join(botDir, "POSTS.json");
-const outputPath = join(outputDir, "POSTS.json");
-
-const POST_URL_PATTERN = /^https:\/\/x\.com\/([A-Za-z0-9_]{1,15})\/status\/([0-9]+)$/;
+const botDirectory = process.env.MAKEFUN_BOT_DIR ?? "/bot";
+const outputDirectory = process.env.MAKEFUN_OUTPUT_DIR ?? "/output";
+const manifestLocation = join(botDirectory, "POSTS.json");
 
 function fail(message: string): never {
   throw new Error(message);
 }
 
-let raw: string;
+let manifestText: string;
 try {
-  raw = readFileSync(inputPath, "utf8");
+  manifestText = readFileSync(manifestLocation, "utf8");
 } catch {
-  fail(`Could not read POSTS.json from ${inputPath}`);
+  fail(`POSTS.json could not be read from ${manifestLocation}`);
 }
 
 let manifest: unknown;
 try {
-  manifest = JSON.parse(raw!);
+  manifest = JSON.parse(manifestText!);
 } catch {
-  fail(`POSTS.json at ${inputPath} is not valid JSON`);
+  fail("POSTS.json is not valid JSON");
 }
 
 if (typeof manifest !== "object" || manifest === null || Array.isArray(manifest)) {
   fail("POSTS.json must be a JSON object");
 }
 
-const extraKeys = Object.keys(manifest).filter((key) => key !== "posts");
-if (extraKeys.length > 0) {
-  fail(`POSTS.json may only contain the "posts" key; found extra key(s): ${extraKeys.join(", ")}`);
+const record = manifest as Record<string, unknown>;
+const unexpected = Object.keys(record).filter((key) => key !== "posts");
+if (unexpected.length > 0) {
+  fail(`POSTS.json may only contain "posts"; found: ${unexpected.join(", ")}`);
 }
 
-const posts = (manifest as { posts?: unknown }).posts;
-
+const posts = record.posts;
 if (!Array.isArray(posts)) {
   fail('POSTS.json must contain a "posts" array');
 }
-
 if (posts.length < 1 || posts.length > 4) {
-  fail(`POSTS.json must contain between 1 and 4 posts, found ${posts.length}`);
+  fail(`POSTS.json must contain 1 to 4 posts, found ${posts.length}`);
 }
 
+const pattern = /^https:\/\/x\.com\/([A-Za-z0-9_]{1,15})\/status\/([0-9]+)$/;
 const seen = new Set<string>();
 let account: string | null = null;
 const validated: string[] = [];
 
 for (const post of posts) {
   if (typeof post !== "string") {
-    fail("Every entry in \"posts\" must be a string URL");
+    fail('Every entry in "posts" must be a string URL');
   }
-
-  const match = POST_URL_PATTERN.exec(post);
+  if (post !== post.trim()) {
+    fail("Post URLs must not have surrounding whitespace");
+  }
+  const match = pattern.exec(post);
   if (!match) {
-    fail(`Not a canonical X post URL: ${post}`);
+    fail(`Not a canonical X status URL: ${post}`);
   }
-
-  const [, handle, id] = match;
-  const canonical = `https://x.com/${handle}/status/${id}`;
+  const canonical = `https://x.com/${match[1]}/status/${match[2]}`;
   if (canonical !== post) {
-    fail(`Post URL is not in canonical form: ${post}`);
+    fail(`Post URL is not canonical: ${post}`);
   }
-
-  const normalizedHandle = handle.toLowerCase();
+  const handle = match[1].toLowerCase();
   if (account === null) {
-    account = normalizedHandle;
-  } else if (account !== normalizedHandle) {
-    fail(`All posts must belong to a single account; found @${account} and @${handle}`);
+    account = handle;
+  } else if (account !== handle) {
+    fail(`All posts must be from one account; found @${account} and @${match[1]}`);
   }
-
   if (seen.has(post)) {
     fail(`Duplicate post URL: ${post}`);
   }
@@ -80,7 +75,6 @@ for (const post of posts) {
   validated.push(post);
 }
 
-mkdirSync(outputDir, { recursive: true });
-writeFileSync(outputPath, `${JSON.stringify({ posts: validated }, null, 2)}\n`, "utf8");
-
-console.log(`Validated ${validated.length} post(s) from @${account}; wrote ${outputPath}`);
+mkdirSync(outputDirectory, { recursive: true });
+writeFileSync(join(outputDirectory, "POSTS.json"), JSON.stringify({ posts: validated }, null, 2) + "\n", "utf8");
+console.log(`Validated ${validated.length} post(s) from @${account}; manifest staged`);
